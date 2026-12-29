@@ -27,21 +27,26 @@ import type { Service } from "@/types/service";
 
 /**
  * Mirrors `createServiceSchema` / `updateServiceSchema` on the backend.
- * `durationMinutes` is coerced from the `<input type="number">` string.
+ * Keeping `durationMinutes` and `price` as strings in the form inputs avoids
+ * clunky `NaN` states while typing, then we validate & convert cleanly on submit.
  */
 const serviceFormSchema = z.object({
   name: z.string().trim().min(1, "Service name is required").max(200),
   description: z.string().trim(),
-  durationMinutes: z.coerce
-    .number()
-    .int("Must be a whole number of minutes")
-    .min(1, "At least 1 minute")
-    .max(1440, "Max 24 hours (1440 min)"),
+  durationMinutes: z
+    .string()
+    .trim()
+    .refine((v) => /^\d+$/.test(v), "Enter a whole number of minutes")
+    .refine((v) => Number(v) >= 1 && Number(v) <= 1440, {
+      message: "Duration must be between 1 and 1440 minutes",
+    }),
   price: z
     .string()
     .trim()
-    .regex(/^\d+(\.\d{1,2})?$/, "Use a positive number (max 2 decimals)")
-    .refine((v) => Number(v) > 0, "Price must be greater than 0"),
+    .refine(
+      (v) => /^\d+(\.\d{1,2})?$/.test(v) && Number(v) > 0,
+      "Enter a positive price with at most 2 decimal places (e.g. 25 or 25.50)"
+    ),
   status: z.enum(["ACTIVE", "INACTIVE"]),
 });
 
@@ -50,14 +55,14 @@ type ServiceFormValues = z.infer<typeof serviceFormSchema>;
 interface ServiceFormDialogProps {
   businessId: string;
   currency: string;
-  /** When `null`, the dialog creates a new service; otherwise it edits this one. */
+  /** When `null`, the dialog creates a new service; otherwise it edits this service. */
   service: Service | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 /**
- * Reusable Create / Edit Service modal.
+ * Reusable Create / Edit Service modal dialog.
  */
 export function ServiceFormDialog({
   businessId,
@@ -75,24 +80,25 @@ export function ServiceFormDialog({
     reset,
     formState: { errors },
   } = useForm<ServiceFormValues>({
-    resolver: zodResolver(serviceFormSchema) as never,
+    resolver: zodResolver(serviceFormSchema),
     defaultValues: {
       name: "",
       description: "",
-      durationMinutes: 30,
-      price: "25.00",
+      durationMinutes: "30",
+      price: "",
       status: "ACTIVE",
     },
   });
 
-  // Populate form whenever the dialog opens for a different service
+  // Populate or clear form fields whenever the modal opens for a different service
   useEffect(() => {
     if (!open) return;
+
     if (service) {
       reset({
         name: service.name,
         description: service.description ?? "",
-        durationMinutes: service.durationMinutes,
+        durationMinutes: String(service.durationMinutes),
         price: String(service.price),
         status: service.status,
       });
@@ -100,28 +106,31 @@ export function ServiceFormDialog({
       reset({
         name: "",
         description: "",
-        durationMinutes: 30,
-        price: "25.00",
+        durationMinutes: "30",
+        price: "",
         status: "ACTIVE",
       });
     }
   }, [open, service, reset]);
 
-  const mutation = useMutation({
+  const saveMutation = useMutation({
     mutationFn: (values: ServiceFormValues) => {
+      const durationMinutes = Number(values.durationMinutes);
+
       if (service) {
         return updateService(businessId, service.id, {
           name: values.name,
           description: values.description || null,
-          durationMinutes: values.durationMinutes,
+          durationMinutes,
           price: values.price,
           status: values.status,
         });
       }
+
       return createService(businessId, {
         name: values.name,
         description: values.description || undefined,
-        durationMinutes: values.durationMinutes,
+        durationMinutes,
         price: values.price,
         status: values.status,
       });
@@ -142,15 +151,17 @@ export function ServiceFormDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {isEditing ? "Edit Service" : "Add New Service"}
+            {isEditing ? "Edit Service" : "Add a Service"}
           </DialogTitle>
           <DialogDescription>
-            Configure the duration, price ({currency}), and availability status.
+            {isEditing
+              ? "Changes only affect future bookings — past appointments keep their snapshot price."
+              : "Create a service that staff members can be assigned to perform."}
           </DialogDescription>
         </DialogHeader>
 
         <form
-          onSubmit={handleSubmit((values) => mutation.mutate(values))}
+          onSubmit={handleSubmit((values) => saveMutation.mutate(values))}
           className="space-y-4"
           noValidate
         >
@@ -171,7 +182,7 @@ export function ServiceFormDialog({
             <Textarea
               id="svc-desc"
               rows={2}
-              placeholder="Includes wash and style"
+              placeholder="Includes wash and styling..."
               {...register("description")}
             />
           </div>
@@ -197,9 +208,8 @@ export function ServiceFormDialog({
               <Label htmlFor="svc-price">Price ({currency}) *</Label>
               <Input
                 id="svc-price"
-                type="text"
                 inputMode="decimal"
-                placeholder="25.00"
+                placeholder="30.00"
                 {...register("price")}
               />
               {errors.price && (
@@ -230,11 +240,11 @@ export function ServiceFormDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending
+            <Button type="submit" disabled={saveMutation.isPending}>
+              {saveMutation.isPending
                 ? "Saving..."
                 : isEditing
-                  ? "Save changes"
+                  ? "Save Changes"
                   : "Create Service"}
             </Button>
           </DialogFooter>

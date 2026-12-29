@@ -25,7 +25,7 @@ export interface UpdateServicePayload {
 }
 
 /**
- * Lists services for a business with optional search, status filter, and pagination.
+ * Lists services for a business (supports search, status filter, and pagination).
  */
 export async function listServices(
   businessId: string,
@@ -37,14 +37,17 @@ export async function listServices(
       params: {
         page: params.page ?? 1,
         limit: params.limit ?? 20,
-        ...(params.search?.trim() ? { search: params.search.trim() } : {}),
         ...(params.status ? { status: params.status } : {}),
+        ...(params.search?.trim() ? { search: params.search.trim() } : {}),
       },
     }
   );
   return data;
 }
 
+/**
+ * Creates a new service inside a business (OWNER or MANAGER).
+ */
 export async function createService(
   businessId: string,
   payload: CreateServicePayload
@@ -56,6 +59,9 @@ export async function createService(
   return data;
 }
 
+/**
+ * Updates an existing service (OWNER or MANAGER).
+ */
 export async function updateService(
   businessId: string,
   serviceId: string,
@@ -69,8 +75,8 @@ export async function updateService(
 }
 
 /**
- * Soft-deactivates a service (`DELETE /businesses/:id/services/:serviceId`)
- * so historical appointments referencing it remain intact.
+ * Soft-deactivates a service (`status -> INACTIVE`) so historical appointments
+ * stay intact (OWNER or MANAGER).
  */
 export async function deactivateService(
   businessId: string,

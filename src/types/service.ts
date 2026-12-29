@@ -1,16 +1,18 @@
 import type { PaginationMeta } from "@/types/business";
 
+/**
+ * TypeScript types for Business Services.
+ * Mirrors `src/modules/services/services.service.ts` on the backend.
+ */
 export type ServiceStatus = "ACTIVE" | "INACTIVE";
 
-/**
- * Service entity returned by `/api/v1/businesses/:id/services`.
- */
 export interface Service {
   id: string;
   businessId: string;
   name: string;
   description: string | null;
   durationMinutes: number;
+  /** Prisma Decimal values serialize over JSON as strings (e.g. "35.00"). */
   price: string | number;
   status: ServiceStatus;
   createdAt: string;

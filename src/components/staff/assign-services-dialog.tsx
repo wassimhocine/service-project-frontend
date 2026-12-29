@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,50 +12,48 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { listServices } from "@/features/services/services.api";
 import { assignStaffServices } from "@/features/staff/staff.api";
 import { getApiErrorMessage } from "@/lib/api-error";
-import type { Service } from "@/types/service";
 import type { StaffMember } from "@/types/staff";
 
 interface AssignServicesDialogProps {
   businessId: string;
-  staff: StaffMember;
-  services: Service[];
+  staff: StaffMember | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 /**
- * Simple checkbox modal for assigning which services a STAFF member provides.
- * Calls `PUT /api/v1/businesses/:id/staff/:staffId/services` with the full
- * array of selected `serviceIds`.
+ * Modal allowing Owners/Managers to check/uncheck which services a STAFF
+ * member is qualified to perform (`PUT /businesses/:id/staff/:staffId/services`).
  */
 export function AssignServicesDialog({
   businessId,
   staff,
-  services,
   open,
   onOpenChange,
 }: AssignServicesDialogProps) {
   const queryClient = useQueryClient();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
+  // Load all business services when the modal opens
+  const { data: servicesData, isLoading } = useQuery({
+    queryKey: ["services-all", businessId],
+    queryFn: () => listServices(businessId, { limit: 100 }),
+    enabled: open,
+  });
+
+  // Pre-check currently assigned services whenever `staff` changes
   useEffect(() => {
-    if (open) {
+    if (open && staff) {
       setSelectedIds(staff.staffServices.map((s) => s.serviceId));
     }
   }, [open, staff]);
 
-  function toggleService(serviceId: string) {
-    setSelectedIds((prev) =>
-      prev.includes(serviceId)
-        ? prev.filter((id) => id !== serviceId)
-        : [...prev, serviceId]
-    );
-  }
-
-  const mutation = useMutation({
-    mutationFn: () => assignStaffServices(businessId, staff.id, selectedIds),
+  const saveMutation = useMutation({
+    mutationFn: () => assignStaffServices(businessId, staff!.id, selectedIds),
     onSuccess: () => {
       toast.success("Assigned services updated");
       queryClient.invalidateQueries({ queryKey: ["staff", businessId] });
@@ -67,47 +65,64 @@ export function AssignServicesDialog({
     },
   });
 
+  function toggleService(serviceId: string) {
+    setSelectedIds((prev) =>
+      prev.includes(serviceId)
+        ? prev.filter((id) => id !== serviceId)
+        : [...prev, serviceId]
+    );
+  }
+
+  const services = servicesData?.data ?? [];
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Assign Services</DialogTitle>
           <DialogDescription>
-            Choose which services {staff.user.firstName} {staff.user.lastName}{" "}
+            Choose which services{" "}
+            {staff ? `${staff.user.firstName} ${staff.user.lastName}` : "this staff member"}{" "}
             can perform.
           </DialogDescription>
         </DialogHeader>
 
-        {services.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            Create at least one service first in the Services tab.
-          </p>
-        ) : (
-          <div className="max-h-64 space-y-2 overflow-y-auto py-2">
-            {services.map((service) => {
+        <div className="max-h-72 space-y-2 overflow-y-auto py-2">
+          {isLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : services.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              No services exist yet. Create services first on the Services page.
+            </p>
+          ) : (
+            services.map((service) => {
               const checked = selectedIds.includes(service.id);
               return (
                 <label
                   key={service.id}
-                  className="flex cursor-pointer items-center justify-between rounded-lg border p-3 hover:bg-muted/50"
+                  className="flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2.5 text-sm hover:bg-muted/50"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2.5">
                     <input
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleService(service.id)}
-                      className="h-4 w-4 rounded border-input"
+                      className="h-4 w-4 rounded border"
                     />
-                    <span className="text-sm font-medium">{service.name}</span>
+                    <span className="font-medium">{service.name}</span>
                   </div>
                   <span className="text-xs text-muted-foreground">
                     {service.durationMinutes} min
+                    {service.status === "INACTIVE" ? " (Inactive)" : ""}
                   </span>
                 </label>
               );
-            })}
-          </div>
-        )}
+            })
+          )}
+        </div>
 
         <DialogFooter>
           <Button
@@ -119,10 +134,10 @@ export function AssignServicesDialog({
           </Button>
           <Button
             type="button"
-            disabled={mutation.isPending}
-            onClick={() => mutation.mutate()}
+            disabled={!staff || saveMutation.isPending}
+            onClick={() => saveMutation.mutate()}
           >
-            {mutation.isPending ? "Saving..." : "Save Assignments"}
+            {saveMutation.isPending ? "Saving..." : "Save Assignments"}
           </Button>
         </DialogFooter>
       </DialogContent>

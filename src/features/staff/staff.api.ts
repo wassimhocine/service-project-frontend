@@ -7,19 +7,78 @@ import type {
   StaffMember,
 } from "@/types/staff";
 
-export interface StaffScheduleEntryPayload {
-  dayOfWeek: number;
-  startTime?: string;
-  endTime?: string;
+export interface ListStaffParams {
+  search?: string;
+  status?: MembershipStatus;
+  page?: number;
+  limit?: number;
+}
+
+export interface AddMemberPayload {
+  email: string;
+  role: BusinessRole;
+  status?: MembershipStatus;
+}
+
+export interface UpdateMemberPayload {
+  role?: BusinessRole;
+  status?: MembershipStatus;
+}
+
+export interface StaffScheduleEntry {
+  dayOfWeek: number; // 0 = Sunday ... 6 = Saturday
+  startTime?: string; // "HH:MM"
+  endTime?: string; // "HH:MM"
   isOff: boolean;
 }
 
 /**
- * Lists STAFF members (with their assigned services and personal schedules).
+ * Lists all members (`OWNER`, `MANAGER`, `STAFF`) belonging to a business.
+ */
+export async function listMembers(
+  businessId: string
+): Promise<BusinessMember[]> {
+  const { data } = await api.get<BusinessMember[]>(
+    `/businesses/${businessId}/members`
+  );
+  return data;
+}
+
+/**
+ * Adds an existing registered user to the business with a role and status.
+ */
+export async function addMember(
+  businessId: string,
+  payload: AddMemberPayload
+): Promise<BusinessMember> {
+  const { data } = await api.post<BusinessMember>(
+    `/businesses/${businessId}/members`,
+    payload
+  );
+  return data;
+}
+
+/**
+ * Updates a member's role or status (enforcing backend owner/manager rules).
+ */
+export async function updateMember(
+  businessId: string,
+  memberId: string,
+  payload: UpdateMemberPayload
+): Promise<BusinessMember> {
+  const { data } = await api.patch<BusinessMember>(
+    `/businesses/${businessId}/members/${memberId}`,
+    payload
+  );
+  return data;
+}
+
+/**
+ * Lists `STAFF`-role members along with their assigned services and schedules.
  */
 export async function listStaff(
   businessId: string,
-  params: { search?: string; status?: MembershipStatus; page?: number; limit?: number } = {}
+  params: ListStaffParams = {}
 ): Promise<PaginatedStaff> {
   const { data } = await api.get<PaginatedStaff>(
     `/businesses/${businessId}/staff`,
@@ -27,25 +86,17 @@ export async function listStaff(
       params: {
         page: params.page ?? 1,
         limit: params.limit ?? 50,
-        ...(params.search?.trim() ? { search: params.search.trim() } : {}),
         ...(params.status ? { status: params.status } : {}),
+        ...(params.search?.trim() ? { search: params.search.trim() } : {}),
       },
     }
   );
   return data;
 }
 
-export async function addStaff(
-  businessId: string,
-  payload: { email: string; status?: "INVITED" | "ACTIVE" }
-): Promise<StaffMember> {
-  const { data } = await api.post<StaffMember>(
-    `/businesses/${businessId}/staff`,
-    payload
-  );
-  return data;
-}
-
+/**
+ * Updates a staff member's status (`ACTIVE` / `INVITED` / `SUSPENDED`).
+ */
 export async function updateStaffStatus(
   businessId: string,
   staffId: string,
@@ -59,7 +110,7 @@ export async function updateStaffStatus(
 }
 
 /**
- * Replaces the full list of services a staff member is allowed to perform.
+ * Replaces the full list of services assigned to a staff member.
  */
 export async function assignStaffServices(
   businessId: string,
@@ -74,50 +125,16 @@ export async function assignStaffServices(
 }
 
 /**
- * Replaces a staff member's individual weekly schedule.
+ * Replaces a staff member's individual weekly working schedule.
  */
 export async function updateStaffSchedule(
   businessId: string,
   staffId: string,
-  schedule: StaffScheduleEntryPayload[]
+  schedule: StaffScheduleEntry[]
 ): Promise<StaffMember> {
   const { data } = await api.put<StaffMember>(
     `/businesses/${businessId}/staff/${staffId}/schedule`,
     { schedule }
-  );
-  return data;
-}
-
-// --- Business Memberships (OWNER / MANAGER / STAFF) ---
-
-export async function listMembers(
-  businessId: string
-): Promise<BusinessMember[]> {
-  const { data } = await api.get<BusinessMember[]>(
-    `/businesses/${businessId}/members`
-  );
-  return data;
-}
-
-export async function addMember(
-  businessId: string,
-  payload: { email: string; role: BusinessRole; status?: MembershipStatus }
-): Promise<BusinessMember> {
-  const { data } = await api.post<BusinessMember>(
-    `/businesses/${businessId}/members`,
-    payload
-  );
-  return data;
-}
-
-export async function updateMember(
-  businessId: string,
-  memberId: string,
-  payload: { role?: BusinessRole; status?: MembershipStatus }
-): Promise<BusinessMember> {
-  const { data } = await api.patch<BusinessMember>(
-    `/businesses/${businessId}/members/${memberId}`,
-    payload
   );
   return data;
 }

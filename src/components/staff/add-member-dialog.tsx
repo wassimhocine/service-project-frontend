@@ -20,13 +20,13 @@ import { addMember } from "@/features/staff/staff.api";
 import { getApiErrorMessage } from "@/lib/api-error";
 import type { BusinessRole } from "@/types/business";
 
-const addMemberFormSchema = z.object({
-  email: z.string().trim().email("Please enter a valid user email").max(320),
+const addMemberSchema = z.object({
+  email: z.string().trim().email("Please enter a valid email address"),
   role: z.enum(["OWNER", "MANAGER", "STAFF"]),
   status: z.enum(["ACTIVE", "INVITED"]),
 });
 
-type AddMemberFormValues = z.infer<typeof addMemberFormSchema>;
+type AddMemberFormValues = z.infer<typeof addMemberSchema>;
 
 interface AddMemberDialogProps {
   businessId: string;
@@ -36,8 +36,8 @@ interface AddMemberDialogProps {
 }
 
 /**
- * Modal to add an existing ServiceFlow user (by email) to this business.
- * Managers can add STAFF or MANAGER; only OWNERs can add another OWNER.
+ * Modal form to add an existing ServiceFlow user as a business member
+ * (STAFF, MANAGER, or OWNER).
  */
 export function AddMemberDialog({
   businessId,
@@ -53,7 +53,7 @@ export function AddMemberDialog({
     reset,
     formState: { errors },
   } = useForm<AddMemberFormValues>({
-    resolver: zodResolver(addMemberFormSchema),
+    resolver: zodResolver(addMemberSchema),
     defaultValues: {
       email: "",
       role: "STAFF",
@@ -61,12 +61,14 @@ export function AddMemberDialog({
     },
   });
 
-  const mutation = useMutation({
+  const addMutation = useMutation({
     mutationFn: (values: AddMemberFormValues) => addMember(businessId, values),
-    onSuccess: () => {
-      toast.success("Member added to business");
-      queryClient.invalidateQueries({ queryKey: ["staff", businessId] });
+    onSuccess: (member) => {
+      toast.success(
+        `${member.user.firstName} ${member.user.lastName} added as ${member.role}`
+      );
       queryClient.invalidateQueries({ queryKey: ["members", businessId] });
+      queryClient.invalidateQueries({ queryKey: ["staff", businessId] });
       queryClient.invalidateQueries({ queryKey: ["public-business"] });
       reset();
       onOpenChange(false);
@@ -80,24 +82,25 @@ export function AddMemberDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add Staff or Member</DialogTitle>
+          <DialogTitle>Add Member / Staff</DialogTitle>
           <DialogDescription>
-            Enter the email of an existing ServiceFlow account to add them to
-            this business.
+            The person must already have a registered ServiceFlow account with
+            this email address. Only members with the STAFF role can be assigned
+            to perform services.
           </DialogDescription>
         </DialogHeader>
 
         <form
-          onSubmit={handleSubmit((values) => mutation.mutate(values))}
+          onSubmit={handleSubmit((values) => addMutation.mutate(values))}
           className="space-y-4"
           noValidate
         >
           <div className="space-y-1.5">
-            <Label htmlFor="member-email">User email *</Label>
+            <Label htmlFor="mem-email">User email *</Label>
             <Input
-              id="member-email"
+              id="mem-email"
               type="email"
-              placeholder="alex@example.com"
+              placeholder="teammate@example.com"
               {...register("email")}
             />
             {errors.email && (
@@ -107,22 +110,25 @@ export function AddMemberDialog({
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="member-role">Role</Label>
+              <Label htmlFor="mem-role">Role</Label>
               <select
-                id="member-role"
+                id="mem-role"
                 {...register("role")}
                 className="flex h-9 w-full rounded-md border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               >
-                <option value="STAFF">STAFF (provides services)</option>
+                <option value="STAFF">STAFF</option>
                 <option value="MANAGER">MANAGER</option>
-                {callerRole === "OWNER" && <option value="OWNER">OWNER</option>}
+                {/* Backend blocks MANAGER from assigning OWNER */}
+                {callerRole === "OWNER" && (
+                  <option value="OWNER">OWNER</option>
+                )}
               </select>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="member-status">Status</Label>
+              <Label htmlFor="mem-status">Initial status</Label>
               <select
-                id="member-status"
+                id="mem-status"
                 {...register("status")}
                 className="flex h-9 w-full rounded-md border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               >
@@ -140,8 +146,8 @@ export function AddMemberDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? "Adding..." : "Add Member"}
+            <Button type="submit" disabled={addMutation.isPending}>
+              {addMutation.isPending ? "Adding..." : "Add Member"}
             </Button>
           </DialogFooter>
         </form>
