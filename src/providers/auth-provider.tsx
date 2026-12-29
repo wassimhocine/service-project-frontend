@@ -15,8 +15,10 @@ import {
   loginRequest,
   logoutRequest,
   registerRequest,
+  updateMeRequest,
   type LoginPayload,
   type RegisterPayload,
+  type UpdateProfilePayload,
 } from "@/features/auth/auth.api";
 import type { User } from "@/types/auth";
 
@@ -27,6 +29,7 @@ interface AuthContextValue {
   isLoading: boolean;
   login: (payload: LoginPayload) => Promise<User>;
   register: (payload: RegisterPayload) => Promise<User>;
+  updateProfile: (payload: UpdateProfilePayload) => Promise<User>;
   logout: () => Promise<void>;
 }
 
@@ -89,6 +92,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return newUser;
   }, []);
 
+  /**
+   * Calls `PATCH /auth/me` and immediately updates the `user` in Context
+   * so components like `Navbar` show the new name without a page refresh.
+   */
+  const updateProfile = useCallback(async (payload: UpdateProfilePayload) => {
+    const updatedUser = await updateMeRequest(payload);
+    setUser(updatedUser);
+    return updatedUser;
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await logoutRequest();
@@ -102,7 +115,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, register, logout }}>
+    <AuthContext.Provider
+      value={{ user, isLoading, login, register, updateProfile, logout }}
+    >
       {children}
     </AuthContext.Provider>
   );

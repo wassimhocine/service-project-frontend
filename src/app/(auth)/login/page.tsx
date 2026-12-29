@@ -49,7 +49,13 @@ export default function LoginPage() {
     try {
       await login(values);
       toast.success("Welcome back!");
-      router.push("/");
+
+      // If `AuthGuard` sent the user here with `?next=/profile`, return them there.
+      // Only allow relative paths starting with `/` to prevent open-redirect attacks.
+      const next = new URLSearchParams(window.location.search).get("next");
+      const destination =
+        next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+      router.push(destination);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Failed to log in"));
     }

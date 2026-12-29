@@ -35,9 +35,12 @@ export function Navbar() {
             <div className="h-9 w-24 animate-pulse rounded-md bg-muted" />
           ) : user ? (
             <>
-              <span className="text-sm text-muted-foreground">
+              <Link
+                href="/profile"
+                className={buttonVariants({ variant: "ghost", size: "sm" })}
+              >
                 Hi, {user.firstName}
-              </span>
+              </Link>
               <Button variant="outline" size="sm" onClick={handleLogout}>
                 Log out
               </Button>

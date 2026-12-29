@@ -18,6 +18,12 @@ export interface RegisterPayload {
   phone?: string;
 }
 
+export interface UpdateProfilePayload {
+  firstName?: string;
+  lastName?: string;
+  phone?: string | null;
+}
+
 /**
  * Auth API layer.
  *
@@ -38,6 +44,13 @@ export async function registerRequest(
 
 export async function getMeRequest(): Promise<User> {
   const { data } = await api.get<User>("/auth/me");
+  return data;
+}
+
+export async function updateMeRequest(
+  payload: UpdateProfilePayload
+): Promise<User> {
+  const { data } = await api.patch<User>("/auth/me", payload);
   return data;
 }
 
