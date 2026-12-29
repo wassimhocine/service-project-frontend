@@ -77,3 +77,23 @@ export interface PaginatedAppointments {
   data: Appointment[];
   pagination: PaginationMeta;
 }
+
+/**
+ * Appointment returned by `GET /api/v1/auth/me/appointments`, which includes
+ * the business display metadata so `/my-appointments` needs only 1 API call.
+ */
+export interface MyAppointment extends Appointment {
+  business: {
+    id: string;
+    name: string;
+    slug: string;
+    timezone: string;
+    currency: string;
+    logoUrl: string | null;
+  };
+}
+
+export interface PaginatedMyAppointments {
+  data: MyAppointment[];
+  pagination: PaginationMeta;
+}

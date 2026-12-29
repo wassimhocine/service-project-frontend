@@ -13,57 +13,29 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   cancelAppointment,
-  listAppointments,
+  listMyAppointments,
 } from "@/features/appointments/appointments.api";
-import { getPublicBusinesses } from "@/features/businesses/public-businesses.api";
 import { getApiErrorMessage } from "@/lib/api-error";
 import { formatDateTime, formatPrice } from "@/lib/format";
-import { useAuth } from "@/providers/auth-provider";
-import type { Appointment } from "@/types/appointment";
-import type { PublicBusiness } from "@/types/business";
+import type { MyAppointment } from "@/types/appointment";
 
-interface CustomerAppointmentItem {
-  appointment: Appointment;
-  business: PublicBusiness;
-}
+const PAGE_LIMIT = 20;
 
 /**
  * Customer's Appointments Page (`/my-appointments`).
  *
- * Because the backend scopes appointments per business (`GET /businesses/:id/appointments`),
- * we load active businesses and query the user's bookings across them in parallel.
- * We also filter `appointment.customer.userId === user.id` so if the user happens
- * to be a staff/owner at one business, this page still cleanly shows only their
- * personal customer bookings.
+ * Fetches all of the signed-in user's bookings across all businesses in ONE
+ * paginated request (`GET /api/v1/auth/me/appointments`). Each appointment
+ * already includes its `business` info (name, slug, timezone, currency).
  */
 function MyAppointmentsContent() {
-  const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [rescheduling, setRescheduling] =
-    useState<CustomerAppointmentItem | null>(null);
+  const [page, setPage] = useState(1);
+  const [rescheduling, setRescheduling] = useState<MyAppointment | null>(null);
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ["my-appointments", user?.id],
-    queryFn: async (): Promise<CustomerAppointmentItem[]> => {
-      const directory = await getPublicBusinesses({ page: 1, limit: 50 });
-
-      const perBusiness = await Promise.all(
-        directory.data.map(async (business) => {
-          const result = await listAppointments(business.id, { limit: 50 });
-          return result.data
-            .filter((appt) => appt.customer.userId === user?.id)
-            .map((appointment) => ({ appointment, business }));
-        })
-      );
-
-      // Flatten and sort soonest-first
-      return perBusiness
-        .flat()
-        .sort((a, b) =>
-          a.appointment.startTime.localeCompare(b.appointment.startTime)
-        );
-    },
-    enabled: Boolean(user?.id),
+    queryKey: ["my-appointments", page],
+    queryFn: () => listMyAppointments({ page, limit: PAGE_LIMIT }),
   });
 
   const cancelMutation = useMutation({
@@ -84,21 +56,22 @@ function MyAppointmentsContent() {
     },
   });
 
-  const items = data ?? [];
+  const appointments = data?.data ?? [];
+  const pagination = data?.pagination;
   const now = Date.now();
 
-  // An appointment can be modified by a customer only while it is PENDING or
-  // CONFIRMED and hasn't started yet (mirrors backend rule in `appointments.service.ts`).
-  const isActionable = (appt: Appointment) =>
+  // Customers can only cancel/reschedule PENDING or CONFIRMED future bookings
+  const isActionable = (appt: MyAppointment) =>
     (appt.status === "PENDING" || appt.status === "CONFIRMED") &&
     new Date(appt.startTime).getTime() > now;
 
-  const upcoming = items.filter(
-    ({ appointment }) =>
-      appointment.status !== "CANCELLED" &&
-      new Date(appointment.endTime).getTime() >= now
+  const upcoming = appointments.filter(
+    (appt) =>
+      appt.status !== "CANCELLED" && new Date(appt.endTime).getTime() >= now
   );
-  const pastOrCancelled = items.filter((item) => !upcoming.includes(item));
+  const pastOrCancelled = appointments.filter(
+    (appt) => !upcoming.includes(appt)
+  );
 
   return (
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-10">
@@ -128,7 +101,7 @@ function MyAppointmentsContent() {
         </div>
       )}
 
-      {!isLoading && !isError && items.length === 0 && (
+      {!isLoading && !isError && appointments.length === 0 && (
         <Card>
           <CardContent className="py-12 text-center">
             <p className="font-medium">No appointments yet</p>
@@ -142,7 +115,7 @@ function MyAppointmentsContent() {
         </Card>
       )}
 
-      {!isLoading && !isError && items.length > 0 && (
+      {!isLoading && !isError && appointments.length > 0 && (
         <>
           {/* Upcoming Section */}
           <section className="space-y-3">
@@ -152,10 +125,10 @@ function MyAppointmentsContent() {
 
             {upcoming.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                You have no upcoming appointments.
+                You have no upcoming appointments on this page.
               </p>
             ) : (
-              upcoming.map(({ appointment, business }) => (
+              upcoming.map((appointment) => (
                 <Card key={appointment.id}>
                   <CardContent className="flex flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="space-y-1">
@@ -169,10 +142,10 @@ function MyAppointmentsContent() {
                       <p className="text-sm text-muted-foreground">
                         at{" "}
                         <Link
-                          href={`/b/${business.slug}`}
+                          href={`/b/${appointment.business.slug}`}
                           className="font-medium text-foreground underline-offset-4 hover:underline"
                         >
-                          {business.name}
+                          {appointment.business.name}
                         </Link>
                       </p>
 
@@ -181,13 +154,16 @@ function MyAppointmentsContent() {
                           <Calendar className="h-3.5 w-3.5" />
                           {formatDateTime(
                             appointment.startTime,
-                            business.timezone
+                            appointment.business.timezone
                           )}
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <Clock className="h-3.5 w-3.5" />
                           {appointment.durationMinutes} min &middot;{" "}
-                          {formatPrice(appointment.price, business.currency)}
+                          {formatPrice(
+                            appointment.price,
+                            appointment.business.currency
+                          )}
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <UserIcon className="h-3.5 w-3.5" />
@@ -202,9 +178,7 @@ function MyAppointmentsContent() {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() =>
-                            setRescheduling({ appointment, business })
-                          }
+                          onClick={() => setRescheduling(appointment)}
                         >
                           Reschedule
                         </Button>
@@ -219,7 +193,7 @@ function MyAppointmentsContent() {
                               )
                             ) {
                               cancelMutation.mutate({
-                                businessId: business.id,
+                                businessId: appointment.businessId,
                                 appointmentId: appointment.id,
                               });
                             }
@@ -242,7 +216,7 @@ function MyAppointmentsContent() {
                 Past &amp; Cancelled ({pastOrCancelled.length})
               </h2>
 
-              {pastOrCancelled.map(({ appointment, business }) => (
+              {pastOrCancelled.map((appointment) => (
                 <Card key={appointment.id} className="opacity-80">
                   <CardContent className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="space-y-1">
@@ -253,18 +227,21 @@ function MyAppointmentsContent() {
                         <StatusBadge status={appointment.status} />
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        {business.name} &middot;{" "}
+                        {appointment.business.name} &middot;{" "}
                         {formatDateTime(
                           appointment.startTime,
-                          business.timezone
+                          appointment.business.timezone
                         )}{" "}
                         &middot;{" "}
-                        {formatPrice(appointment.price, business.currency)}
+                        {formatPrice(
+                          appointment.price,
+                          appointment.business.currency
+                        )}
                       </p>
                     </div>
 
                     <Link
-                      href={`/b/${business.slug}/book?serviceId=${appointment.serviceId}`}
+                      href={`/b/${appointment.business.slug}/book?serviceId=${appointment.serviceId}`}
                       className={buttonVariants({
                         variant: "outline",
                         size: "sm",
@@ -277,13 +254,41 @@ function MyAppointmentsContent() {
               ))}
             </section>
           )}
+
+          {/* Pagination */}
+          {pagination && pagination.totalPages > 1 && (
+            <div className="flex items-center justify-between border-t pt-6">
+              <p className="text-sm text-muted-foreground">
+                Page {pagination.page} of {pagination.totalPages} (
+                {pagination.total} total)
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => p - 1)}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= pagination.totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
         </>
       )}
 
       {/* Controlled Reschedule Modal */}
       {rescheduling && (
         <RescheduleDialog
-          appointment={rescheduling.appointment}
+          appointment={rescheduling}
           timezone={rescheduling.business.timezone}
           open={Boolean(rescheduling)}
           onOpenChange={(open) => {

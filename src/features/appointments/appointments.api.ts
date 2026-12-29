@@ -4,6 +4,7 @@ import type {
   AppointmentStatus,
   AvailabilityResponse,
   PaginatedAppointments,
+  PaginatedMyAppointments,
 } from "@/types/appointment";
 
 export interface GetAvailabilityParams {
@@ -76,6 +77,20 @@ export async function listAppointments(
 ): Promise<PaginatedAppointments> {
   const { data } = await api.get<PaginatedAppointments>(
     `/businesses/${businessId}/appointments`,
+    { params }
+  );
+  return data;
+}
+
+/**
+ * Lists the signed-in user's own customer bookings across all businesses
+ * in a single paginated request (`GET /api/v1/auth/me/appointments`).
+ */
+export async function listMyAppointments(
+  params: Pick<ListAppointmentsParams, "status" | "from" | "to" | "page" | "limit"> = {}
+): Promise<PaginatedMyAppointments> {
+  const { data } = await api.get<PaginatedMyAppointments>(
+    "/auth/me/appointments",
     { params }
   );
   return data;
