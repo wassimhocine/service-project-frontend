@@ -22,7 +22,9 @@ export function AuthGuard({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!isLoading && !user) {
-      const nextParam = encodeURIComponent(pathname);
+      // Preserve query params (e.g. `?serviceId=...` on `/b/[slug]/book`)
+      const fullPath = `${pathname}${window.location.search}`;
+      const nextParam = encodeURIComponent(fullPath);
       router.replace(`/login?next=${nextParam}`);
     }
   }, [isLoading, user, pathname, router]);
