@@ -123,3 +123,45 @@ export async function rescheduleAppointment(
   );
   return data;
 }
+
+/**
+ * Updates appointment status (e.g. `PENDING -> CONFIRMED`) or notes
+ * (OWNER, MANAGER, or assigned STAFF).
+ */
+export async function updateAppointment(
+  businessId: string,
+  appointmentId: string,
+  payload: { status?: AppointmentStatus; notes?: string | null }
+): Promise<Appointment> {
+  const { data } = await api.patch<Appointment>(
+    `/businesses/${businessId}/appointments/${appointmentId}`,
+    payload
+  );
+  return data;
+}
+
+/**
+ * Marks a CONFIRMED appointment as COMPLETED (OWNER, MANAGER, or assigned STAFF).
+ */
+export async function completeAppointment(
+  businessId: string,
+  appointmentId: string
+): Promise<Appointment> {
+  const { data } = await api.post<Appointment>(
+    `/businesses/${businessId}/appointments/${appointmentId}/complete`
+  );
+  return data;
+}
+
+/**
+ * Marks a CONFIRMED appointment as NO_SHOW (OWNER, MANAGER, or assigned STAFF).
+ */
+export async function markNoShowAppointment(
+  businessId: string,
+  appointmentId: string
+): Promise<Appointment> {
+  const { data } = await api.post<Appointment>(
+    `/businesses/${businessId}/appointments/${appointmentId}/no-show`
+  );
+  return data;
+}

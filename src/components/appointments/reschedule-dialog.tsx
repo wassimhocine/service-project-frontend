@@ -76,6 +76,10 @@ export function RescheduleDialog({
     onSuccess: () => {
       toast.success("Appointment rescheduled");
       queryClient.invalidateQueries({ queryKey: ["my-appointments"] });
+      queryClient.invalidateQueries({ queryKey: ["business-appointments"] });
+      queryClient.invalidateQueries({
+        queryKey: ["business-overview-appointments"],
+      });
       queryClient.invalidateQueries({ queryKey: ["availability"] });
       setSelectedStartTime("");
       onOpenChange(false);
