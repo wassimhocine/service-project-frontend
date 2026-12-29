@@ -63,3 +63,17 @@ export interface PublicBusinessDetail extends PublicBusiness {
   workingHours: WorkingHour[];
   staff: PublicStaff[];
 }
+
+export type BusinessRole = "OWNER" | "MANAGER" | "STAFF";
+export type BusinessStatus = "ACTIVE" | "SUSPENDED";
+
+/**
+ * Authenticated business record returned by:
+ * - GET  /api/v1/businesses
+ * - POST /api/v1/businesses
+ * - GET  /api/v1/businesses/:id
+ */
+export interface Business extends PublicBusiness {
+  status: BusinessStatus;
+  myRole: BusinessRole;
+}

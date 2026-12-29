@@ -36,6 +36,12 @@ export function Navbar() {
           ) : user ? (
             <>
               <Link
+                href="/businesses"
+                className={buttonVariants({ variant: "ghost", size: "sm" })}
+              >
+                My Businesses
+              </Link>
+              <Link
                 href="/my-appointments"
                 className={buttonVariants({ variant: "ghost", size: "sm" })}
               >
