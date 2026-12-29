@@ -24,10 +24,11 @@ export interface AuthResponse {
 }
 
 /**
- * Standard error payload returned by the Express global error handler.
+ * Standard error payload returned by the Express global error handler:
+ * `{ error: { code: "...", message: "..." } }` (or a flat `{ message: "..." }`).
  */
 export interface ApiErrorResponse {
   message?: string;
-  error?: string;
+  error?: string | { code?: string; message?: string };
   code?: string;
 }

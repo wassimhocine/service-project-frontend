@@ -2,21 +2,34 @@ import axios from "axios";
 import type { ApiErrorResponse } from "@/types/auth";
 
 /**
- * Extracts a clean, user-friendly error message from any thrown error.
+ * Extracts a clean, user-friendly error string from any thrown error.
  *
- * Why a helper?
- * Axios wraps HTTP errors inside `error.response.data`, whereas network errors
- * (e.g. backend is offline) only have `error.message`. Centralizing this keeps
- * every form and mutation handler clean and consistent.
+ * Your Express backend formats errors as `{ error: { code, message } }`.
+ * Checking both nested (`data.error.message`) and flat (`data.message`) shapes
+ * guarantees we always return a `string` (never an object that would crash React).
  */
 export function getApiErrorMessage(
   error: unknown,
   fallback = "Something went wrong. Please try again."
 ): string {
   if (axios.isAxiosError<ApiErrorResponse>(error)) {
-    const serverMessage =
-      error.response?.data?.message || error.response?.data?.error;
-    if (serverMessage) return serverMessage;
+    const data = error.response?.data;
+
+    if (data) {
+      // Nested shape: `{ error: { code, message } }`
+      if (typeof data.error === "object" && data.error !== null) {
+        if (typeof data.error.message === "string" && data.error.message) {
+          return data.error.message;
+        }
+      }
+      // Flat string shapes: `{ message: "..." }` or `{ error: "..." }`
+      if (typeof data.message === "string" && data.message) {
+        return data.message;
+      }
+      if (typeof data.error === "string" && data.error) {
+        return data.error;
+      }
+    }
 
     if (!error.response) {
       return "Cannot reach the server. Make sure the backend is running on port 3000.";
